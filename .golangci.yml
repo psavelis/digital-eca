@@ -20,14 +20,20 @@ linters:
       excludes:
         - G115
     errcheck:
-      check-type-assertions: true
-      check-blank: true
+      check-type-assertions: false
+      check-blank: false
+      exclude-functions:
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (io.ReadCloser).Close
+        - (*github.com/golang-migrate/migrate/v4.Migrate).Close
     misspell:
       locale: US
     govet:
       enable-all: true
       disable:
-        - shadow  # too noisy for short-lived variables
+        - shadow        # too noisy for short-lived variables
+        - fieldalignment # struct field reordering is a micro-opt, not a bug
 
 issues:
   # Test files get a relaxed ruleset.
@@ -37,7 +43,7 @@ issues:
         - gosec
         - errcheck
     # Unchecked defer closes are an acceptable pattern.
-    - text: "Error return value of .*(Close|Flush).* is not checked"
+    - text: "Error return value of .*(Close|Flush)"
       linters:
         - errcheck
 

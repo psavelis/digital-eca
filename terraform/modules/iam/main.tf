@@ -37,15 +37,15 @@ resource "aws_iam_role_policy" "execution_secrets" {
     Version = "2012-10-17"
     Statement = [
       {
-        Sid    = "GetSecrets"
-        Effect = "Allow"
-        Action = ["secretsmanager:GetSecretValue"]
+        Sid      = "GetSecrets"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
         Resource = var.secret_arns
       },
       {
-        Sid    = "DecryptSecrets"
-        Effect = "Allow"
-        Action = ["kms:Decrypt"]
+        Sid      = "DecryptSecrets"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
         Resource = [var.kms_key_arn]
       },
     ]

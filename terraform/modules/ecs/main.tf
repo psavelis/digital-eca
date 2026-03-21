@@ -47,13 +47,13 @@ resource "aws_ecs_task_definition" "app" {
       ]
 
       environment = [
-        { name = "PORT",                value = tostring(var.app_port) },
-        { name = "AWS_REGION",          value = data.aws_region.current.name },
+        { name = "PORT", value = tostring(var.app_port) },
+        { name = "AWS_REGION", value = data.aws_region.current.name },
         { name = "SIMILARITY_THRESHOLD", value = tostring(var.similarity_threshold) },
-        { name = "LIVENESS_THRESHOLD",  value = tostring(var.liveness_threshold) },
-        { name = "MIN_AGE",             value = tostring(var.min_age) },
-        { name = "RATE_LIMIT_RPS",      value = tostring(var.rate_limit_rps) },
-        { name = "RATE_LIMIT_BURST",    value = tostring(var.rate_limit_burst) },
+        { name = "LIVENESS_THRESHOLD", value = tostring(var.liveness_threshold) },
+        { name = "MIN_AGE", value = tostring(var.min_age) },
+        { name = "RATE_LIMIT_RPS", value = tostring(var.rate_limit_rps) },
+        { name = "RATE_LIMIT_BURST", value = tostring(var.rate_limit_burst) },
         # Fargate obtains AWS credentials from the task metadata endpoint;
         # no static keys are ever injected.
       ]

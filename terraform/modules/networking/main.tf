@@ -63,7 +63,7 @@ resource "aws_eip" "nat" {
   domain = "vpc"
 
   depends_on = [aws_internet_gateway.this]
-  tags = merge(var.tags, { Name = "${var.name_prefix}-nat-eip-${count.index + 1}" })
+  tags       = merge(var.tags, { Name = "${var.name_prefix}-nat-eip-${count.index + 1}" })
 }
 
 resource "aws_nat_gateway" "this" {
@@ -72,7 +72,7 @@ resource "aws_nat_gateway" "this" {
   subnet_id     = aws_subnet.public[count.index].id
 
   depends_on = [aws_internet_gateway.this]
-  tags = merge(var.tags, { Name = "${var.name_prefix}-nat-${count.index + 1}" })
+  tags       = merge(var.tags, { Name = "${var.name_prefix}-nat-${count.index + 1}" })
 }
 
 # ── Route Tables ──────────────────────────────────────────────────────────────

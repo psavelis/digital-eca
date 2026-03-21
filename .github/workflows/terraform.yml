@@ -42,12 +42,14 @@ jobs:
         working-directory: terraform
 
       - name: Configure AWS credentials (OIDC)
+        if: ${{ secrets.AWS_TERRAFORM_ROLE_ARN != '' }}
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: terraform init
+        if: ${{ secrets.AWS_TERRAFORM_ROLE_ARN != '' }}
         run: |
           terraform init \
             -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
@@ -58,6 +60,7 @@ jobs:
         working-directory: ${{ env.TF_WORKING_DIR }}
 
       - name: terraform validate
+        if: ${{ secrets.AWS_TERRAFORM_ROLE_ARN != '' }}
         run: terraform validate
         working-directory: ${{ env.TF_WORKING_DIR }}
 

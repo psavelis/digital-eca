@@ -153,16 +153,16 @@ module "iam" {
 module "alb" {
   source = "../../modules/alb"
 
-  name_prefix               = local.name_prefix
-  vpc_id                    = module.networking.vpc_id
-  public_subnet_ids         = module.networking.public_subnet_ids
-  security_group_id         = module.networking.alb_security_group_id
-  app_port                  = var.app_port
-  domain_name               = var.domain_name
-  subject_alternative_names = var.subject_alternative_names
-  hosted_zone_id            = var.hosted_zone_id
+  name_prefix                = local.name_prefix
+  vpc_id                     = module.networking.vpc_id
+  public_subnet_ids          = module.networking.public_subnet_ids
+  security_group_id          = module.networking.alb_security_group_id
+  app_port                   = var.app_port
+  domain_name                = var.domain_name
+  subject_alternative_names  = var.subject_alternative_names
+  hosted_zone_id             = var.hosted_zone_id
   enable_deletion_protection = var.alb_deletion_protection
-  tags                      = local.common_tags
+  tags                       = local.common_tags
 }
 
 # ── WAF ───────────────────────────────────────────────────────────────────────

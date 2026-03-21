@@ -235,9 +235,9 @@ resource "aws_cloudwatch_metric_alarm" "waf_blocked_requests" {
   treat_missing_data  = "notBreaching"
 
   dimensions = {
-    Region  = var.aws_region
-    WebACL  = "${var.name_prefix}-waf"
-    Rule    = "ALL"
+    Region = var.aws_region
+    WebACL = "${var.name_prefix}-waf"
+    Rule   = "ALL"
   }
 
   alarm_actions = [aws_sns_topic.alarms.arn]

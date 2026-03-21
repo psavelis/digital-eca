@@ -104,10 +104,10 @@ resource "aws_s3_bucket_policy" "alb_logs" {
         Resource = "${aws_s3_bucket.alb_logs.arn}/AWSLogs/*"
       },
       {
-        Sid    = "DenyNonHTTPS"
-        Effect = "Deny"
+        Sid       = "DenyNonHTTPS"
+        Effect    = "Deny"
         Principal = "*"
-        Action   = "s3:*"
+        Action    = "s3:*"
         Resource = [
           aws_s3_bucket.alb_logs.arn,
           "${aws_s3_bucket.alb_logs.arn}/*",
