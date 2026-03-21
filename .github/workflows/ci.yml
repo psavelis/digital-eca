@@ -1,0 +1,260 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── Build ──────────────────────────────────────────────────────────────────
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Verify module consistency
+        run: go mod verify
+
+      - name: Build
+        run: go build ./...
+
+  # ── Lint ───────────────────────────────────────────────────────────────────
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.62.0
+          args: --timeout=5m
+
+  # ── Unit Tests & Coverage ──────────────────────────────────────────────────
+  unit-test:
+    name: Unit Tests & Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run unit tests
+        run: |
+          go test -race -coverprofile=coverage.out -covermode=atomic \
+            $(go list ./... | grep -v 'test/e2e')
+
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.out
+          retention-days: 7
+
+      - name: Generate coverage summary
+        id: coverage
+        run: |
+          TOTAL=$(go tool cover -func=coverage.out | grep "^total:" | awk '{print $3}')
+          echo "total=${TOTAL}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## 📊 Test Coverage Report"
+            echo ""
+            echo "**Total coverage: \`${TOTAL}\`** — commit \`${{ github.sha }}\`"
+            echo ""
+            echo "<details>"
+            echo "<summary>Per-function breakdown</summary>"
+            echo ""
+            echo "| File | Function | Coverage |"
+            echo "|------|----------|----------|"
+            go tool cover -func=coverage.out | grep -v "^total:" \
+              | sed 's|github.com/psavelis/digital-eca/||' \
+              | awk '{printf "| %s | `%s` | %s |\n", $1, $2, $3}'
+            echo ""
+            echo "</details>"
+            echo ""
+            echo "---"
+            echo "*Digital ECA — Lei n.º 15.211/2025 compliance service*"
+          } > coverage-comment.md
+
+      - name: Post coverage comment on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('coverage-comment.md', 'utf8');
+            const marker = '## 📊 Test Coverage Report';
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+
+            const existing = comments.find(c => c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+            core.info(`Coverage: ${{ steps.coverage.outputs.total }}`);
+
+  # ── Security & Compliance ──────────────────────────────────────────────────
+  security:
+    name: Security & Compliance Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+
+      - name: Run govulncheck
+        id: govulncheck
+        run: |
+          if govulncheck ./... > govulncheck.txt 2>&1; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run go vet
+        id: govet
+        run: |
+          if go vet ./... > govet.txt 2>&1; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate compliance report
+        run: |
+          VULN_STATUS="${{ steps.govulncheck.outputs.status }}"
+          VET_STATUS="${{ steps.govet.outputs.status }}"
+
+          if [ "${VULN_STATUS}" = "pass" ] && [ "${VET_STATUS}" = "pass" ]; then
+            OVERALL="✅ All checks passed"
+          else
+            OVERALL="❌ Issues found — review required"
+          fi
+
+          {
+            echo "## 🛡️ Digital ECA — Compliance & Security Report"
+            echo ""
+            echo "**Status:** ${OVERALL}"
+            echo ""
+            echo "| Check | Result |"
+            echo "|-------|--------|"
+            if [ "${VULN_STATUS}" = "pass" ]; then
+              echo "| Vulnerability Scan (\`govulncheck\`) | ✅ No known vulnerabilities |"
+            else
+              echo "| Vulnerability Scan (\`govulncheck\`) | ❌ Vulnerabilities detected |"
+            fi
+            if [ "${VET_STATUS}" = "pass" ]; then
+              echo "| Static Analysis (\`go vet\`) | ✅ No issues |"
+            else
+              echo "| Static Analysis (\`go vet\`) | ❌ Issues found |"
+            fi
+            echo ""
+            echo "<details>"
+            echo "<summary>Vulnerability scan output</summary>"
+            echo ""
+            echo '```'
+            cat govulncheck.txt
+            echo '```'
+            echo ""
+            echo "</details>"
+            GOVET_CONTENT=$(cat govet.txt)
+            if [ -n "${GOVET_CONTENT}" ]; then
+              echo ""
+              echo "**go vet output:**"
+              echo '```'
+              echo "${GOVET_CONTENT}"
+              echo '```'
+            fi
+            echo ""
+            echo "---"
+            echo "*Lei n.º 15.211/2025 (Digital ECA) — zero PII stored. Build: \`${{ github.sha }}\`*"
+          } > compliance-comment.md
+
+      - name: Post compliance report on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('compliance-comment.md', 'utf8');
+            const marker = '## 🛡️ Digital ECA — Compliance & Security Report';
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+
+            const existing = comments.find(c => c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Fail if security checks failed
+        if: |
+          steps.govulncheck.outputs.status == 'fail' ||
+          steps.govet.outputs.status == 'fail'
+        run: |
+          echo "One or more compliance checks failed. See the PR comment for details."
+          exit 1

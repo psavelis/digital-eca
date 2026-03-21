@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verificação de Idade — Digital ECA</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f0f4f8;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,.10);
+      max-width: 480px;
+      width: 100%;
+      padding: 2rem;
+    }
+    h1 { font-size: 1.4rem; color: #1a1a2e; margin-bottom: .5rem; }
+    p.subtitle { color: #555; font-size: .9rem; margin-bottom: 1.5rem; }
+    .step { display: none; }
+    .step.active { display: block; }
+    label { display: block; font-size: .85rem; font-weight: 600; color: #333; margin-bottom: .3rem; }
+    input[type="text"], input[type="file"] {
+      width: 100%; padding: .6rem .8rem;
+      border: 1.5px solid #d0d7de; border-radius: 8px;
+      font-size: 1rem; outline: none;
+      transition: border-color .2s;
+    }
+    input:focus { border-color: #4f46e5; }
+    .hint { font-size: .78rem; color: #777; margin-top: .3rem; }
+    button {
+      margin-top: 1.2rem;
+      width: 100%; padding: .8rem;
+      background: #4f46e5; color: #fff;
+      border: none; border-radius: 8px;
+      font-size: 1rem; font-weight: 600;
+      cursor: pointer; transition: background .2s;
+    }
+    button:hover { background: #4338ca; }
+    button:disabled { background: #a5b4fc; cursor: not-allowed; }
+    .progress {
+      display: flex; gap: .5rem; margin-bottom: 1.5rem;
+    }
+    .progress-dot {
+      flex: 1; height: 4px; border-radius: 2px;
+      background: #e5e7eb; transition: background .3s;
+    }
+    .progress-dot.done { background: #4f46e5; }
+    #liveness-container {
+      border: 2px dashed #d0d7de; border-radius: 8px;
+      padding: 2rem; text-align: center; color: #777;
+      min-height: 180px; display: flex; align-items: center;
+      justify-content: center; flex-direction: column; gap: .8rem;
+    }
+    #liveness-container video { width: 100%; border-radius: 8px; }
+    .result-icon { font-size: 3rem; text-align: center; margin-bottom: .8rem; }
+    .result-title { font-size: 1.2rem; font-weight: 700; text-align: center; }
+    .result-title.pass { color: #16a34a; }
+    .result-title.fail { color: #dc2626; }
+    .result-detail { font-size: .85rem; color: #555; margin-top: .5rem; text-align: center; }
+    .spinner {
+      width: 32px; height: 32px;
+      border: 3px solid #e5e7eb;
+      border-top-color: #4f46e5;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error-msg { color: #dc2626; font-size: .85rem; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h1>Verificação de Idade</h1>
+  <p class="subtitle">
+    Exigida pela <strong>Lei nº 15.211/2025 (ECA Digital)</strong>. Seus dados
+    biométricos são processados na memória e descartados imediatamente após a
+    verificação — compatível com a LGPD.
+  </p>
+
+  <div class="progress" id="progress-bar">
+    <div class="progress-dot" id="dot-1"></div>
+    <div class="progress-dot" id="dot-2"></div>
+    <div class="progress-dot" id="dot-3"></div>
+    <div class="progress-dot" id="dot-4"></div>
+  </div>
+
+  <!-- ── Step 1: CPF ── -->
+  <div class="step active" id="step-cpf">
+    <label for="cpf">CPF</label>
+    <input type="text" id="cpf" placeholder="000.000.000-00" maxlength="14" autocomplete="off" />
+    <p class="hint">Digite seu CPF com ou sem pontuação.</p>
+    <div class="error-msg" id="cpf-error"></div>
+    <button id="btn-cpf">Continuar</button>
+  </div>
+
+  <!-- ── Step 2: Liveness challenge ── -->
+  <div class="step" id="step-liveness">
+    <label>Prova de vida</label>
+    <p class="hint" style="margin-bottom:.8rem">
+      Olhe diretamente para a câmera e siga as instruções. Isso confirma que
+      você é uma pessoa real.
+    </p>
+    <div id="liveness-container">
+      <div class="spinner" id="liveness-spinner"></div>
+      <span>Preparando câmera…</span>
+    </div>
+    <div class="error-msg" id="liveness-error"></div>
+    <button id="btn-liveness" disabled>Verificando…</button>
+  </div>
+
+  <!-- ── Step 3: Document upload ── -->
+  <div class="step" id="step-doc">
+    <label for="doc-file">Foto do documento de identidade</label>
+    <input type="file" id="doc-file" accept="image/jpeg,image/png" />
+    <p class="hint">RG, CNH ou passaporte. Tamanho máximo: 5 MB. Formatos aceitos: JPEG, PNG.</p>
+    <div class="error-msg" id="doc-error"></div>
+    <button id="btn-doc">Enviar e verificar</button>
+  </div>
+
+  <!-- ── Step 4: Result ── -->
+  <div class="step" id="step-result">
+    <div id="result-icon" class="result-icon"></div>
+    <div id="result-title" class="result-title"></div>
+    <div id="result-detail" class="result-detail"></div>
+    <div class="result-detail" id="result-audit" style="font-size:.75rem;margin-top:.4rem;color:#aaa;"></div>
+  </div>
+</div>
+
+<script>
+  // ── State ────────────────────────────────────────────────────────────────
+  let cpfValue = '';
+  let sessionId = '';
+  const API = ''; // same origin
+
+  // ── Utilities ────────────────────────────────────────────────────────────
+  function showStep(id) {
+    document.querySelectorAll('.step').forEach(el => el.classList.remove('active'));
+    document.getElementById('step-' + id).classList.add('active');
+    const dots = ['cpf', 'liveness', 'doc', 'result'];
+    const idx = dots.indexOf(id);
+    document.querySelectorAll('.progress-dot').forEach((dot, i) => {
+      dot.classList.toggle('done', i <= idx);
+    });
+  }
+
+  function setError(id, msg) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = msg;
+  }
+
+  function formatCPF(val) {
+    return val.replace(/\D/g, '')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d)/, '$1.$2')
+      .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+  }
+
+  // ── Step 1: CPF ──────────────────────────────────────────────────────────
+  const cpfInput = document.getElementById('cpf');
+  cpfInput.addEventListener('input', () => {
+    cpfInput.value = formatCPF(cpfInput.value);
+  });
+
+  document.getElementById('btn-cpf').addEventListener('click', async () => {
+    const raw = cpfInput.value.replace(/\D/g, '');
+    if (raw.length !== 11) {
+      setError('cpf-error', 'CPF inválido. Digite 11 dígitos.');
+      return;
+    }
+    setError('cpf-error', '');
+    cpfValue = raw;
+
+    // Request a liveness session from the server.
+    try {
+      const res = await fetch(API + '/v1/verify/session', { method: 'POST' });
+      if (!res.ok) throw new Error('Falha ao iniciar sessão de prova de vida.');
+      const data = await res.json();
+      sessionId = data.session_id;
+    } catch (e) {
+      setError('cpf-error', e.message);
+      return;
+    }
+
+    showStep('liveness');
+    startLiveness();
+  });
+
+  // ── Step 2: Liveness ─────────────────────────────────────────────────────
+  // The AWS Amplify Liveness component is loaded from CDN and mounted into
+  // #liveness-container. When the challenge is complete the button is enabled.
+  //
+  // If the Amplify SDK is not available (e.g., in offline dev), a fallback
+  // message is shown asking the user to upload a selfie instead.
+  function startLiveness() {
+    const container = document.getElementById('liveness-container');
+    const spinner = document.getElementById('liveness-spinner');
+    const btn = document.getElementById('btn-liveness');
+
+    // Attempt to use the AWS Amplify Face Liveness component via CDN.
+    // This requires the page to be served over HTTPS and a valid session ID.
+    if (typeof window.FaceLivenessDetector !== 'undefined') {
+      spinner.style.display = 'none';
+      container.innerHTML = '';
+      const detector = new window.FaceLivenessDetector({
+        sessionId: sessionId,
+        region: (document.querySelector('meta[name="aws-region"]') || {}).content || 'us-east-1',
+        onComplete: () => {
+          btn.textContent = 'Prova de vida concluída ✓';
+          btn.disabled = false;
+        },
+        onError: (err) => {
+          setError('liveness-error', 'Erro na prova de vida: ' + err.message);
+        },
+      });
+      detector.mount(container);
+    } else {
+      // Fallback: inform the user the SDK is not loaded.
+      spinner.style.display = 'none';
+      container.innerHTML =
+        '<p style="color:#dc2626;font-size:.85rem">SDK de prova de vida não carregado.<br>' +
+        'Certifique-se de que a página é servida via HTTPS e que o CDN está acessível.</p>';
+      // In development you can enable the button manually to test the rest of the flow.
+      btn.textContent = 'Continuar (dev)';
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('btn-liveness').addEventListener('click', () => {
+    showStep('doc');
+  });
+
+  // ── Step 3: Document upload ───────────────────────────────────────────────
+  document.getElementById('btn-doc').addEventListener('click', async () => {
+    const fileInput = document.getElementById('doc-file');
+    if (!fileInput.files || fileInput.files.length === 0) {
+      setError('doc-error', 'Selecione uma imagem do documento.');
+      return;
+    }
+    const file = fileInput.files[0];
+    if (file.size > 5 * 1024 * 1024) {
+      setError('doc-error', 'O arquivo ultrapassa 5 MB.');
+      return;
+    }
+    setError('doc-error', '');
+
+    const form = new FormData();
+    form.append('id_document', file);
+    form.append('session_id', sessionId);
+    form.append('user_id', 'web-' + Date.now()); // platform-specific; replace with auth token sub
+    form.append('cpf', cpfValue);
+
+    document.getElementById('btn-doc').disabled = true;
+    document.getElementById('btn-doc').textContent = 'Verificando…';
+
+    try {
+      const res = await fetch(API + '/v1/verify/document', { method: 'POST', body: form });
+      const data = await res.json();
+      showResult(data);
+    } catch (e) {
+      setError('doc-error', 'Erro de rede: ' + e.message);
+      document.getElementById('btn-doc').disabled = false;
+      document.getElementById('btn-doc').textContent = 'Enviar e verificar';
+    }
+  });
+
+  // ── Step 4: Result ────────────────────────────────────────────────────────
+  function showResult(data) {
+    showStep('result');
+    const icon = document.getElementById('result-icon');
+    const title = document.getElementById('result-title');
+    const detail = document.getElementById('result-detail');
+    const audit = document.getElementById('result-audit');
+
+    if (data.passed) {
+      icon.textContent = '✅';
+      title.textContent = 'Verificação aprovada';
+      title.className = 'result-title pass';
+      detail.textContent = 'Sua identidade e maioridade foram confirmadas com sucesso.';
+    } else {
+      icon.textContent = '❌';
+      title.textContent = 'Verificação reprovada';
+      title.className = 'result-title fail';
+      detail.textContent = data.failure_reason || 'A verificação não pôde ser concluída.';
+    }
+
+    if (data.audit_id) {
+      audit.textContent = 'ID de auditoria: ' + data.audit_id;
+    }
+  }
+</script>
+</body>
+</html>
