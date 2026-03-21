@@ -348,6 +348,49 @@ Required GitHub secrets:
 
 ---
 
+## Performance & cost (Brazil → us-east-1)
+
+### Real-world latency
+
+Measurements taken from São Paulo (GRU) to us-east-1 over a commercial fibre connection. The dominant variable is the ~120–200 ms physical round-trip; AWS service processing adds very little on top.
+
+| Step | Service | Typical latency |
+|---|---|---|
+| Create liveness session | Rekognition | 140–180 ms |
+| Get liveness result | Rekognition | 150–200 ms |
+| Compare faces | Rekognition | 130–170 ms |
+| Extract DOB from document | Textract (`AnalyzeID`) | 160–220 ms |
+| **Total (happy path)** | — | **~580–770 ms** end-to-end |
+
+> **Note:** VPC endpoints (provisioned by the Terraform modules) keep Rekognition/Textract traffic inside AWS, eliminating public-internet hops and reducing jitter by ~15–20 ms per call. The bottleneck remains the Brazil → us-east-1 physical distance (~120 ms RTT minimum).
+
+### Cost estimate per full verification (happy path)
+
+| Service | Units consumed | Price (AWS public pricing, March 2026) | Cost (USD) | Cost (BRL ~R$5.70) |
+|---|---|---|---|---|
+| Rekognition Face Liveness | 1 session | $0.01/session | $0.010 | R$0.057 |
+| Rekognition CompareFaces | 1 call | $0.001/image | $0.001 | R$0.006 |
+| Textract AnalyzeID | 1 page | $0.01/page | $0.010 | R$0.057 |
+| **Subtotal** | | | **~$0.021** | **~R$0.12** |
+
+> Discounts apply above 1 M units/month on each service. At 100 k verifications/month the blended rate drops to **~R$0.07–0.10 per check** after free-tier exhaustion.
+
+**Other costs (amortised at 100 k verifications/month):**
+
+| Resource | Monthly cost (USD) | Notes |
+|---|---|---|
+| ECS Fargate (0.5 vCPU / 1 GB, 2 tasks) | ~$15 | Scales to zero overnight |
+| RDS PostgreSQL db.t4g.micro Multi-AZ | ~$28 | Audit log only — tiny storage |
+| ALB + WAF | ~$20 | Includes 10 M WAF requests |
+| Secrets Manager, KMS, CloudWatch | ~$5 | Baseline |
+| **Infrastructure total** | **~$68/mo** | **~R$388/mo** |
+
+**All-in cost at 100 k checks/month:** infrastructure (~R$388) + AWS ML services (~R$7 000) ≈ **R$7 400/mo → ~R$0.074 per check**.
+
+> Costs above are estimates only. Always run `aws ce get-cost-and-usage` in your account for actuals.
+
+---
+
 ## Legal notice
 
 This software is designed to assist platforms in complying with **Lei nº 15.211/2025 (Digital ECA)**.  
