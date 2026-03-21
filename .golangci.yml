@@ -1,9 +1,10 @@
+version: "2"
+
 run:
   timeout: 5m
-  go: "1.23"
 
 linters:
-  disable-all: true
+  default: none
   enable:
     - errcheck       # enforce error handling
     - govet          # standard go vet checks
@@ -14,21 +15,20 @@ linters:
     - bodyclose      # HTTP response body must be closed
     - misspell       # detect common spelling mistakes in comments
     - whitespace     # unnecessary blank lines
-
-linters-settings:
-  gosec:
-    # G115: integer overflow on arch-dependent types — noisy in practice
-    excludes:
-      - G115
-  errcheck:
-    check-type-assertions: true
-    check-blank: true
-  misspell:
-    locale: US
-  govet:
-    enable-all: true
-    disable:
-      - shadow  # too noisy for short-lived variables
+  settings:
+    gosec:
+      # G115: integer overflow on arch-dependent types — noisy in practice
+      excludes:
+        - G115
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+    misspell:
+      locale: US
+    govet:
+      enable-all: true
+      disable:
+        - shadow  # too noisy for short-lived variables
 
 issues:
   # Test files get a relaxed ruleset.

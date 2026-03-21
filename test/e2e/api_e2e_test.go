@@ -99,12 +99,12 @@ func dob17() time.Time {
 
 // serverConfig collects everything needed to wire up a test server.
 type serverConfig struct {
-	cpfValid   bool
-	sessionID  string
-	liveness   domain.LivenessSessionResult
+	cpfValid    bool
+	sessionID   string
+	liveness    domain.LivenessSessionResult
 	livenessErr error
-	identity   domain.ExtractedIdentity
-	comparison domain.FaceComparison
+	identity    domain.ExtractedIdentity
+	comparison  domain.FaceComparison
 	// rps / burst let individual tests opt into a tighter rate limit.
 	rps   float64
 	burst int

@@ -12,14 +12,14 @@ import (
 // VerificationResult is an immutable value object representing the pipeline
 // outcome for a single age-verification attempt.
 type VerificationResult struct {
-	FaceMatch      bool
-	Similarity     float32
-	LivenessScore  float32
-	LivenessPass   bool
-	DOBExtracted   bool
-	AgeConfirmed   bool   // true iff extracted age >= MinAge
-	CPFValid       bool
-	FailureReason  string // empty means success
+	FaceMatch     bool
+	Similarity    float32
+	LivenessScore float32
+	LivenessPass  bool
+	DOBExtracted  bool
+	AgeConfirmed  bool // true iff extracted age >= MinAge
+	CPFValid      bool
+	FailureReason string // empty means success
 }
 
 // Passed reports whether all pipeline stages succeeded.

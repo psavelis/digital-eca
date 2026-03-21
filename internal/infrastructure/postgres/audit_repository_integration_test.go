@@ -103,7 +103,7 @@ func TestAuditRepository_Save_PassedVerification(t *testing.T) {
 	})
 
 	var (
-		passed    bool
+		passed     bool
 		similarity float32
 	)
 	err := pool.QueryRow(ctx,
@@ -253,7 +253,7 @@ func TestAuditRepository_Save_AllPipelineFlags(t *testing.T) {
 
 	var (
 		cpfValid, livenessPass, dobExtracted, faceMatch, ageConfirmed, passed bool
-		livenessScore, similarity                                              float32
+		livenessScore, similarity                                             float32
 	)
 	err := pool.QueryRow(ctx, `
 		SELECT cpf_valid, liveness_pass, liveness_score,
