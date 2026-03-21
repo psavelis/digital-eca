@@ -1,5 +1,6 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM golang:1.23-alpine AS builder
+# Pin to same patch as go.mod `go` directive to guarantee reproducible builds.
+FROM golang:1.25-alpine AS builder
 
 WORKDIR /src
 
