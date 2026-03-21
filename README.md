@@ -1,4 +1,4 @@
-# Digital ECA — Age Verification Platform
+# Digital ECA - Age Verification Platform
 
 **Lei nº 15.211/2025 (Digital ECA)** compliance service in Go.  
 In force since **March 17, 2026**. Self-declaration is explicitly prohibited (Art. 9 §1º).
@@ -189,6 +189,162 @@ Runs the full verification pipeline.
   ]
 }
 ```
+
+---
+
+## AWS Infrastructure (Terraform)
+
+Production-grade AWS infrastructure is fully defined in `terraform/`. All resources are encrypted, LGPD-compliant, and follow AWS security best practices.
+
+### Architecture overview
+
+```
+Internet
+  │
+  ▼
+WAFv2 Web ACL ──────────────────────────────────────────────────────────────┐
+  │   (IP reputation, OWASP CRS, SQLi, rate limiting, body-size limits)    │
+  ▼                                                                          │
+Application Load Balancer (HTTPS only, TLS 1.2+)  ◄────────────────────────┘
+  │   ACM certificate (auto-validated via Route 53)
+  │   Access logs → S3 (90-day retention, SSE-S3)
+  ▼
+ECS Fargate tasks (private subnets, 2–10 replicas, auto scaling)
+  │   Task role: Rekognition + Textract only
+  │   Secrets: DB_DSN injected from Secrets Manager (no plaintext)
+  │   Logs: CloudWatch Logs (/ecs/digital-eca-prod/api)
+  │
+  ├──► AWS Rekognition (Face Liveness + CompareFaces)   ◄── VPC Endpoint
+  ├──► AWS Textract (AnalyzeID)                          ◄── VPC Endpoint
+  │
+  ▼
+Aurora PostgreSQL Serverless v2 (isolated database subnets)
+  │   Encrypted: KMS CMK, TLS enforced
+  │   Automated backups: 7 days
+  │   Enhanced Monitoring + Performance Insights
+```
+
+### AWS services provisioned
+
+| Service | Purpose |
+|---------|---------|
+| **VPC** | 3-tier network (public / private / database) across 3 AZs |
+| **NAT Gateway** | Outbound internet for ECS tasks (one per AZ for HA) |
+| **VPC Endpoints** | Rekognition, Textract, ECR, Secrets Manager, CloudWatch — traffic stays inside AWS |
+| **ACM** | TLS certificate with Route 53 automatic DNS validation |
+| **ALB** | HTTPS termination, HTTP→HTTPS redirect, health checks, access logging |
+| **WAFv2** | OWASP Core Rule Set, Known Bad Inputs, SQLi, IP reputation, rate limiting |
+| **ECS Fargate** | Container runtime — no EC2 to patch |
+| **ECR** | Private container registry (immutable tags, KMS encryption, image scanning) |
+| **Aurora PostgreSQL Serverless v2** | Scales to near-zero; encrypted; deletion-protected |
+| **Secrets Manager** | DB password + full DSN stored encrypted; injected at task launch |
+| **KMS (CMK)** | Single customer-managed key for RDS, ECR, Secrets Manager, CloudWatch, SNS |
+| **CloudWatch** | Application + WAF + VPC Flow logs; alarms (CPU, memory, 5xx, unhealthy hosts, RDS) |
+| **SNS** | Alarm notification topic (email subscription) |
+| **Route 53** | Optional ALB alias record + ACM DNS validation records |
+
+### Directory structure
+
+```
+terraform/
+├── bootstrap/            — one-time S3 + DynamoDB backend setup
+├── modules/
+│   ├── networking/       — VPC, subnets, NAT, security groups, VPC endpoints
+│   ├── kms/              — customer-managed encryption key
+│   ├── ecr/              — container registry
+│   ├── iam/              — ECS execution role, task role, auto-scaling role
+│   ├── secrets/          — Secrets Manager (DB password + DSN)
+│   ├── rds/              — Aurora PostgreSQL Serverless v2
+│   ├── alb/              — ALB, ACM certificate, Route 53 records, S3 access logs
+│   ├── waf/              — WAFv2 Web ACL + ALB association + logging
+│   ├── ecs/              — ECS cluster, task definition, service, auto scaling
+│   └── monitoring/       — CloudWatch log groups, alarms, dashboard
+└── environments/
+    └── prod/             — root module wiring all modules together
+```
+
+### First-time deployment
+
+#### 1. Bootstrap the Terraform backend
+
+```bash
+# Creates the S3 state bucket and DynamoDB lock table.
+make tf-bootstrap
+```
+
+#### 2. Configure the environment
+
+```bash
+cd terraform/environments/prod
+cp terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars — fill in domain_name, alarm_email, hosted_zone_id
+```
+
+Update `backend.tf` with the bucket name from step 1:
+```
+bucket         = "digital-eca-terraform-state-<ACCOUNT_ID>"
+dynamodb_table = "digital-eca-terraform-locks"
+```
+
+#### 3. Initialise and plan
+
+```bash
+make tf-init    # terraform init
+make tf-plan    # terraform plan (saved to tfplan)
+```
+
+#### 4. Apply (creates infrastructure)
+
+```bash
+make tf-apply   # terraform apply tfplan
+```
+
+#### 5. Build and push the container image
+
+```bash
+make ecr-login              # authenticate Docker to ECR
+make tf-push TAG=v1.0.0     # build + push
+```
+
+#### 6. Deploy to ECS
+
+```bash
+# Update container_image in terraform.tfvars, then:
+make tf-plan && make tf-apply
+
+# Or force a re-deploy of the existing task definition:
+make tf-deploy
+```
+
+### CI/CD (GitHub Actions)
+
+The `.github/workflows/terraform.yml` workflow:
+
+- **PR**: runs `fmt`, `validate`, and `plan`; posts the plan as a PR comment.
+- **Push to main**: runs the same steps then **applies** after a GitHub environment approval gate.
+
+Required GitHub secrets:
+
+| Secret | Value |
+|--------|-------|
+| `AWS_TERRAFORM_ROLE_ARN` | ARN of the IAM role assumed via OIDC (no static keys) |
+| `TF_STATE_BUCKET` | S3 bucket name from the bootstrap step |
+| `TF_LOCK_TABLE` | DynamoDB table name from the bootstrap step |
+| `ECR_IMAGE` | Full ECR image URI for the ECS task |
+| `DOMAIN_NAME` | API domain name |
+| `HOSTED_ZONE_ID` | Route 53 zone ID |
+| `ALARM_EMAIL` | Email address for CloudWatch alarm notifications |
+
+### Security posture
+
+- **No static AWS credentials** — ECS tasks use IAM roles; CI uses OIDC.
+- **Least-privilege IAM** — task role grants only `rekognition:CompareFaces`, `rekognition:CreateFaceLivenessSession`, `rekognition:GetFaceLivenessSessionResults`, and `textract:AnalyzeID`.
+- **Encryption everywhere** — RDS, ECR, Secrets Manager, CloudWatch Logs, SNS, and S3 all encrypted with the project KMS CMK; TLS enforced at every layer.
+- **No public database** — RDS lives in isolated subnets with no route to the internet.
+- **Immutable container images** — ECR enforces `IMMUTABLE` image tags.
+- **VPC endpoints** — Rekognition, Textract, ECR, Secrets Manager, and CloudWatch traffic never crosses the public internet.
+- **WAF** — OWASP CRS, SQLi protection, IP reputation lists, per-IP rate limiting, and 6 MiB body-size limit.
+- **VPC Flow Logs** — all traffic captured for forensic analysis.
 
 ---
 

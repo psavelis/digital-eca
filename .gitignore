@@ -42,3 +42,19 @@ docker-compose.override.yml
 *.log
 tmp/
 temp/
+
+# ── Terraform ─────────────────────────────────────────────────────────────────
+# State and lock files are stored in S3; never commit them locally.
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.backup
+**/tfplan
+
+# Do not commit actual variable values — use the .example file as a template.
+**/terraform.tfvars
+!**/terraform.tfvars.example
+
+# Crash logs from Terraform runs.
+**/crash.log
+**/crash.*.log

@@ -8,8 +8,7 @@ linters:
   enable:
     - errcheck       # enforce error handling
     - govet          # standard go vet checks
-    - staticcheck    # deep static analysis (SA*, S*, QF*)
-    - gosimple       # code simplification
+    - staticcheck    # deep static analysis (SA*, S*, QF*, S* — supersedes gosimple)
     - ineffassign    # detect ineffectual assignments
     - gosec          # security checks (OWASP / LGPD relevance)
     - bodyclose      # HTTP response body must be closed
